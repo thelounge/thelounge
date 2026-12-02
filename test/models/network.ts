@@ -1,4 +1,7 @@
 import {expect} from "vitest";
+import net from "net";
+import tls from "tls";
+import {SocksClient} from "socks";
 import sinon from "ts-sinon";
 import Chan from "../../server/models/chan";
 import {ChanType} from "../../shared/types/chan";
@@ -329,6 +332,90 @@ describe("Network", function () {
 
 			STSPolicies.update("irc.example.com", 7000, 0); // Cleanup
 			expect(STSPolicies.get("irc.example.com")).to.be.null;
+		});
+
+		describe("connection attempt timeout", function () {
+			const connectError = new Error("stubbed connect");
+			let defaultTimeout: number;
+			let timeoutsSeen: number[];
+			let stubs: sinon.SinonStub[];
+
+			beforeEach(function () {
+				defaultTimeout = net.getDefaultAutoSelectFamilyAttemptTimeout();
+				timeoutsSeen = [];
+
+				const record = () => {
+					timeoutsSeen.push(net.getDefaultAutoSelectFamilyAttemptTimeout());
+					throw connectError;
+				};
+
+				stubs = [
+					sinon.stub(net, "connect").callsFake(record),
+					sinon.stub(tls, "connect").callsFake(record),
+				];
+			});
+
+			afterEach(function () {
+				stubs.forEach((stub) => stub.restore());
+				net.setDefaultAutoSelectFamilyAttemptTimeout(defaultTimeout);
+			});
+
+			const connect = (tlsEnabled: boolean) => {
+				const network: any = new Network({host: "irc.example.com", tls: tlsEnabled});
+				network.createIrcFramework({idMsg: 1, emit() {}});
+				expect(() => {
+					network.irc.connect();
+				}).to.throw(connectError);
+			};
+
+			it("should give each address of the IRC server 3 seconds to connect", function () {
+				net.setDefaultAutoSelectFamilyAttemptTimeout(250);
+
+				connect(false);
+				connect(true);
+
+				expect(timeoutsSeen).to.deep.equal([3000, 3000]);
+			});
+
+			it("should not change the timeout of other connections", function () {
+				net.setDefaultAutoSelectFamilyAttemptTimeout(250);
+
+				connect(false);
+
+				expect(net.getDefaultAutoSelectFamilyAttemptTimeout()).to.equal(250);
+			});
+
+			it("should keep a higher timeout set with NODE_OPTIONS", function () {
+				net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
+
+				connect(true);
+
+				expect(timeoutsSeen).to.deep.equal([5000]);
+				expect(net.getDefaultAutoSelectFamilyAttemptTimeout()).to.equal(5000);
+			});
+
+			it("should keep the default timeout for a SOCKS proxy", function () {
+				net.setDefaultAutoSelectFamilyAttemptTimeout(250);
+
+				const socksStub = sinon.stub(SocksClient, "createConnection").callsFake(() => {
+					timeoutsSeen.push(net.getDefaultAutoSelectFamilyAttemptTimeout());
+					// Never settles, so the proxy connection stays pending
+					return new Promise(() => {});
+				});
+				stubs.push(socksStub);
+
+				const network: any = new Network({
+					host: "irc.example.com",
+					proxyEnabled: true,
+					proxyHost: "proxy.example.com",
+					proxyPort: 1080,
+				});
+				network.createIrcFramework({idMsg: 1, emit() {}});
+				network.irc.connect();
+
+				expect(socksStub.calledOnce).to.be.true;
+				expect(timeoutsSeen).to.deep.equal([250]);
+			});
 		});
 	});
 
