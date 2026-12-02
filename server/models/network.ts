@@ -1,6 +1,8 @@
 import _ from "lodash";
 import crypto from "crypto";
+import net from "net";
 import IrcFramework, {Client as IRCClient} from "irc-framework";
+import IrcFrameworkTransport from "irc-framework/src/transports/net";
 import Chan, {ChanConfig, Channel} from "./chan";
 import Msg from "./msg";
 import Prefix from "./prefix";
@@ -87,6 +89,31 @@ export type NetworkConfig = {
 	highlightRegex?: string;
 	ignoreList: any[];
 };
+
+// When a host resolves to several addresses, Node gives up on each one but the
+// last after 250ms by default, so IRC servers further away than that may never
+// connect. irc-framework can't pass a per-socket timeout, but Node reads the
+// default when connect() is called, so raise it for direct IRC sockets only.
+// A SOCKS proxy keeps the default, as its handshake has its own deadline.
+class IrcTransport extends IrcFrameworkTransport {
+	declare options: NetworkIrcOptions;
+
+	connect() {
+		if (this.options.socks) {
+			super.connect();
+			return;
+		}
+
+		const defaultTimeout = net.getDefaultAutoSelectFamilyAttemptTimeout();
+		net.setDefaultAutoSelectFamilyAttemptTimeout(Math.max(defaultTimeout, 3000));
+
+		try {
+			super.connect();
+		} finally {
+			net.setDefaultAutoSelectFamilyAttemptTimeout(defaultTimeout);
+		}
+	}
+}
 
 class Network {
 	nick!: string;
@@ -314,6 +341,8 @@ class Network {
 			// Exponential backoff maxes out at 300 seconds after 9 reconnects,
 			// it will keep trying for well over an hour (plus the timeouts)
 			auto_reconnect_max_retries: 30,
+
+			transport: IrcTransport,
 
 			// TODO: this type should be set after setIrcFrameworkOptions
 		}) as NetworkWithIrcFramework["irc"];
