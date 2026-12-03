@@ -16,6 +16,11 @@ export default <IrcEventHandler>function (irc, network) {
 	});
 
 	function handleWhois(data) {
+		// Proxies can relay incomplete unsolicited replies that lack the target nick.
+		if (typeof data.nick !== "string" || data.nick.length === 0) {
+			return;
+		}
+
 		let chan = network.getChannel(data.nick);
 
 		if (typeof chan === "undefined") {
