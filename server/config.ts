@@ -98,6 +98,7 @@ export type ConfigType = {
 	prefetchMaxImageSize: number;
 	prefetchMaxSearchSize: number;
 	prefetchTimeout: number;
+	prefetchAllowPrivateIPs: boolean;
 	fileUpload: FileUpload;
 	transports: string[];
 	leaveMessage: string;

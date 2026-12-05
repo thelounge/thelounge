@@ -3,6 +3,7 @@ import type {Element} from "domhandler";
 import got from "got";
 import {URL} from "url";
 import mime from "mime-types";
+import {RequestFilteringHttpAgent, RequestFilteringHttpsAgent} from "request-filtering-agent";
 
 import log from "../../log";
 import Config from "../../config";
@@ -21,6 +22,30 @@ type FetchRequest = {
 const currentFetchPromises = new Map<string, Promise<FetchRequest>>();
 const imageTypeRegex = /^image\/.+/;
 const mediaTypeRegex = /^(audio|video)\/.+/;
+
+// Agents that refuse to connect to loopback, private, link-local and other
+// non-public addresses. The check runs on the resolved IP at connect time, so it
+// also covers redirects, DNS rebinding and IP literals in any notation.
+const filteringAgents = {
+	http: new RequestFilteringHttpAgent(),
+	https: new RequestFilteringHttpsAgent(),
+};
+
+function getPrefetchAgents() {
+	return Config.values.prefetchAllowPrivateIPs ? undefined : filteringAgents;
+}
+
+// request-filtering-agent's error message includes the resolved IP address.
+// Don't pass it on to the client, it reveals how internal hostnames resolve.
+const blockedAddressRegex = /^DNS lookup .+ is not allowed\./;
+
+function sanitizeFetchError(err: Error) {
+	if (blockedAddressRegex.test(err.message)) {
+		return new Error("Link points to a non-public address and was not fetched.");
+	}
+
+	return err;
+}
 
 export default function (client: Client, chan: Chan, msg: Msg, cleanText: string) {
 	if (!Config.values.prefetch) {
@@ -425,6 +450,7 @@ function fetch(uri: string, headers: Record<string, string>) {
 				timeout: prefetchTimeout || 5000, // milliseconds
 				headers: getRequestHeaders(headers),
 				localAddress: Config.values.bind,
+				agent: getPrefetchAgents(),
 			});
 
 			gotStream
@@ -453,7 +479,7 @@ function fetch(uri: string, headers: Record<string, string>) {
 								  50 * 1024;
 					}
 				})
-				.on("error", (e) => reject(e))
+				.on("error", (e) => reject(sanitizeFetchError(e)))
 				.on("data", (data) => {
 					buffer = Buffer.concat(
 						[buffer, data],

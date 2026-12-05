@@ -43,7 +43,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   },
   "files": [
     "./.thelounge_home",
@@ -71,6 +71,7 @@
     "node-forge": "1.4.0",
     "package-json": "7.0.0",
     "read": "1.0.7",
+    "request-filtering-agent": "3.3.1",
     "semver": "7.5.2",
     "socket.io": "4.6.2",
     "tlds": "1.228.0",

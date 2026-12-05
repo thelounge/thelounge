@@ -775,4 +775,70 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			irc.on("msg:preview", cb);
 		});
 	});
+
+	describe("non-public addresses", function () {
+		let hits: number;
+
+		beforeEach(function () {
+			hits = 0;
+			app.get("/internal", function (req, res) {
+				hits++;
+				res.send("<title>internal service</title>");
+			});
+			Config.values.prefetchAllowPrivateIPs = false;
+		});
+
+		afterEach(function () {
+			Config.values.prefetchAllowPrivateIPs = true;
+		});
+
+		const expectBlocked = (url: string) =>
+			new Promise<void>((resolve) => {
+				const message = irc.createMessage({text: url});
+
+				link(irc, network.channels[0], message, message.text);
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.type).to.equal("error");
+					expect(data.preview.error).to.equal("message");
+					expect(data.preview.message).to.equal(
+						"Link points to a non-public address and was not fetched."
+					);
+					expect(hits).to.equal(0);
+					resolve();
+				});
+			});
+
+		it("should not fetch a loopback IP address", function () {
+			return expectBlocked(`http://127.0.0.1:${port}/internal`);
+		});
+
+		it("should not fetch a hostname that resolves to a loopback address", function () {
+			return expectBlocked(`http://localhost:${port}/internal`);
+		});
+
+		it("should not fetch a loopback address written in decimal notation", function () {
+			return expectBlocked(`http://2130706433:${port}/internal`);
+		});
+
+		it("should not fetch the unspecified address", function () {
+			return expectBlocked(`http://0.0.0.0:${port}/internal`);
+		});
+
+		it("should fetch non-public addresses when prefetchAllowPrivateIPs is enabled", function () {
+			Config.values.prefetchAllowPrivateIPs = true;
+
+			return new Promise<void>((resolve) => {
+				const message = irc.createMessage({text: `http://127.0.0.1:${port}/internal`});
+
+				link(irc, network.channels[0], message, message.text);
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.head).to.equal("internal service");
+					expect(hits).to.equal(1);
+					resolve();
+				});
+			});
+		});
+	});
 });
