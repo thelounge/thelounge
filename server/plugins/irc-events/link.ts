@@ -26,7 +26,8 @@ const mediaTypeRegex = /^(audio|video)\/.+/;
 // Agents that refuse to connect to loopback, private, link-local and other
 // non-public addresses. The check runs on the resolved IP at connect time, so it
 // also covers redirects, DNS rebinding and IP literals in any notation.
-const filteringAgents = {
+// Exported for tests
+export const filteringAgents = {
 	http: new RequestFilteringHttpAgent(),
 	https: new RequestFilteringHttpsAgent(),
 };
@@ -421,7 +422,8 @@ function getRequestHeaders(headers: Record<string, string>) {
 
 // We know link prefetch can be used for SSRF, see https://github.com/thelounge/thelounge/issues/1990
 // This feature is disabled by default, do not report this as a security vulnerability.
-function fetch(uri: string, headers: Record<string, string>) {
+// Exported for tests
+export function fetch(uri: string, headers: Record<string, string>) {
 	// Stringify the object otherwise the objects won't compute to the same value
 	const cacheKey = JSON.stringify([uri, headers]);
 	let promise = currentFetchPromises.get(cacheKey);
