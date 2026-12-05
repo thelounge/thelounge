@@ -2,7 +2,8 @@ import path from "path";
 import {expect} from "vitest";
 import util from "../util";
 import Config from "../../server/config";
-import link from "../../server/plugins/irc-events/link";
+import {RequestFilteringHttpAgent} from "request-filtering-agent";
+import link, {fetch as fetchLink, filteringAgents} from "../../server/plugins/irc-events/link";
 import {LinkPreview} from "../../shared/types/msg";
 
 describe("Link plugin", function () {
@@ -773,6 +774,161 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			};
 
 			irc.on("msg:preview", cb);
+		});
+	});
+
+	describe("non-public addresses", function () {
+		let hits: number;
+
+		beforeEach(function () {
+			hits = 0;
+			app.get("/internal", function (req, res) {
+				hits++;
+				res.send("<title>internal service</title>");
+			});
+			Config.values.prefetchAllowPrivateIPs = false;
+		});
+
+		afterEach(function () {
+			Config.values.prefetchAllowPrivateIPs = true;
+		});
+
+		const expectBlocked = (url: string) =>
+			new Promise<void>((resolve) => {
+				const message = irc.createMessage({text: url});
+
+				link(irc, network.channels[0], message, message.text);
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.type).to.equal("error");
+					expect(data.preview.error).to.equal("message");
+					expect(data.preview.message).to.equal(
+						"Link points to a non-public address and was not fetched."
+					);
+					expect(hits).to.equal(0);
+					resolve();
+				});
+			});
+
+		it("should not fetch a loopback IP address", function () {
+			return expectBlocked(`http://127.0.0.1:${port}/internal`);
+		});
+
+		it("should not fetch a hostname that resolves to a loopback address", function () {
+			return expectBlocked(`http://localhost:${port}/internal`);
+		});
+
+		it("should not fetch a loopback address written in decimal notation", function () {
+			return expectBlocked(`http://2130706433:${port}/internal`);
+		});
+
+		it("should not fetch the unspecified address", function () {
+			return expectBlocked(`http://0.0.0.0:${port}/internal`);
+		});
+
+		// Bracketed IPv6 literals are not detected as links in message text, but
+		// they can still be reached through redirects and page metadata, so
+		// these call the fetcher directly.
+		const expectFetchBlocked = async (url: string) => {
+			let error: Error | undefined;
+
+			try {
+				await fetchLink(url, {});
+			} catch (e: any) {
+				error = e;
+			}
+
+			expect(error?.message).to.equal(
+				"Link points to a non-public address and was not fetched."
+			);
+			expect(hits).to.equal(0);
+		};
+
+		it("should not fetch the IPv6 loopback address", function () {
+			return expectFetchBlocked(`http://[::1]:${port}/internal`);
+		});
+
+		it("should not fetch an IPv4-mapped IPv6 loopback address", function () {
+			return expectFetchBlocked(`http://[::ffff:127.0.0.1]:${port}/internal`);
+		});
+
+		it("should not fetch the IPv6 unspecified address", function () {
+			return expectFetchBlocked(`http://[::]:${port}/internal`);
+		});
+
+		it("should not fetch an IPv6 unique local address", function () {
+			return expectFetchBlocked(`http://[fd00::1]:${port}/internal`);
+		});
+
+		it("should not fetch an IPv6 link-local address", function () {
+			return expectFetchBlocked(`http://[fe80::1]:${port}/internal`);
+		});
+
+		it("should not fetch a NAT64 address that embeds a loopback address", function () {
+			return expectFetchBlocked(`http://[64:ff9b::7f00:1]:${port}/internal`);
+		});
+
+		describe("redirects", function () {
+			const originalHttpAgent = filteringAgents.http;
+			let redirectHits: number;
+
+			beforeEach(function () {
+				redirectHits = 0;
+
+				// The first hop has to be the local test server, so allow exactly
+				// that address. Everything it redirects to is still filtered.
+				filteringAgents.http = new RequestFilteringHttpAgent({
+					allowIPAddressList: ["127.0.0.1"],
+				});
+			});
+
+			afterEach(function () {
+				filteringAgents.http = originalHttpAgent;
+			});
+
+			const expectRedirectBlocked = async (target: string) => {
+				app.get("/redirect", function (req, res) {
+					redirectHits++;
+					res.redirect(target);
+				});
+
+				await expectBlocked(`http://127.0.0.1:${port}/redirect`);
+
+				// The redirect itself was followed, only its target was refused
+				expect(redirectHits).to.equal(1);
+			};
+
+			it("should not follow a redirect to an IPv4 loopback address", function () {
+				return expectRedirectBlocked(`http://127.0.0.2:${port}/internal`);
+			});
+
+			it("should not follow a redirect to an IPv4 link-local address", function () {
+				return expectRedirectBlocked("http://169.254.169.254/latest/meta-data/");
+			});
+
+			it("should not follow a redirect to an IPv6 loopback address", function () {
+				return expectRedirectBlocked(`http://[::1]:${port}/internal`);
+			});
+
+			it("should not follow a redirect to an IPv4-mapped IPv6 loopback address", function () {
+				return expectRedirectBlocked(`http://[::ffff:127.0.0.1]:${port}/internal`);
+			});
+		});
+
+		it("should fetch non-public addresses when prefetchAllowPrivateIPs is enabled", function () {
+			Config.values.prefetchAllowPrivateIPs = true;
+
+			return new Promise<void>((resolve) => {
+				const message = irc.createMessage({text: `http://127.0.0.1:${port}/internal`});
+
+				link(irc, network.channels[0], message, message.text);
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.head).to.equal("internal service");
+					expect(hits).to.equal(1);
+					resolve();
+				});
+			});
 		});
 	});
 });

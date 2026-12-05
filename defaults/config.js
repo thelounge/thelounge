@@ -174,6 +174,19 @@ module.exports = {
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
 
+	// ### `prefetchAllowPrivateIPs`
+	//
+	// When `prefetch` is enabled, The Lounge refuses to fetch links that resolve
+	// to loopback, private, link-local or other non-public IP addresses. This
+	// stops users from using link previews to read services on the internal
+	// network The Lounge runs in.
+	//
+	// Set this to `true` only if you trust every user of this instance and want
+	// previews for links to hosts on your local network.
+	//
+	// This value is set to `false` by default.
+	prefetchAllowPrivateIPs: false,
+
 	// ### `fileUpload`
 	//
 	// Allow uploading files to the server hosting The Lounge.

@@ -3271,6 +3271,11 @@ ipaddr.js@1.9.1:
   resolved "https://registry.yarnpkg.com/ipaddr.js/-/ipaddr.js-1.9.1.tgz#bff38543eeb8984825079ff3a2a8e6cbd46781b3"
   integrity sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==
 
+ipaddr.js@^2.5.0:
+  version "2.5.0"
+  resolved "https://registry.yarnpkg.com/ipaddr.js/-/ipaddr.js-2.5.0.tgz#7d4b6c39f9392fb61cf807de6e425e22c10e061f"
+  integrity sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==
+
 "irc-framework@github:kiwiirc/irc-framework#807fa50":
   version "4.14.0"
   resolved "https://codeload.github.com/kiwiirc/irc-framework/tar.gz/807fa503ad66f8d6c47505f3a35ffa88e682eaab"
@@ -5112,6 +5117,13 @@ registry-url@^5.0.0:
   integrity sha512-8acYXXTI0AkQv6RAOjE3vOaIXZkT9wo4LOFbBKYQEEnnMNBpKqdUrI6S4NT0KPIo/WVvJ5tE/X5LF/TQUf0ekw==
   dependencies:
     rc "^1.2.8"
+
+request-filtering-agent@3.3.1:
+  version "3.3.1"
+  resolved "https://registry.yarnpkg.com/request-filtering-agent/-/request-filtering-agent-3.3.1.tgz#adaf9b5e3e18339d372fdc5ad9fbf64862bb32a9"
+  integrity sha512-EMa5wWfqP59Rbb/WKHtkYrqr6y5hYWMDVrkfr1qW6o9rGSDGUnme9Sbm7mUEqskDTyWrRHpaOm08iLSI5u35Qw==
+  dependencies:
+    ipaddr.js "^2.5.0"
 
 require-from-string@^2.0.2:
   version "2.0.2"
