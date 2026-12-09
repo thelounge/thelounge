@@ -35,6 +35,7 @@ const events = [
 	"error",
 	"help",
 	"info",
+	"server-links",
 	"invite",
 	"join",
 	"kick",
