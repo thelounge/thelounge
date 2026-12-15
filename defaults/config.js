@@ -51,6 +51,18 @@ module.exports = {
 	// This value is set to `false` by default.
 	reverseProxy: false,
 
+	// ### `proxyAuthHeader`
+	//
+	// Name of a request header carrying the name of a user the reverse proxy
+	// has authenticated, such as `Remote-User`. When `reverseProxy` is `true`
+	// and the header is present, that user is signed in without a password,
+	// and a sign-in for any other user is refused. Only set this when the
+	// proxy is the only way to reach The Lounge and it removes the header from
+	// the requests it receives.
+	//
+	// This value is set to `undefined` by default, which disables it.
+	proxyAuthHeader: undefined,
+
 	// ### `maxHistory`
 	//
 	// Defines the maximum number of history lines that will be kept in memory per
