@@ -234,7 +234,7 @@ export default async function (
 				performAuthentication.call(socket, {});
 			} else {
 				socket.on("auth:perform", performAuthentication);
-				socket.emit("auth:start", serverHash);
+				socket.emit("auth:start", serverHash, getProxyAuthUser(socket));
 			}
 		});
 
@@ -347,6 +347,19 @@ function getClientIp(socket: Socket): string {
 	}
 
 	return ip.replace(/^::ffff:/, "");
+}
+
+// The user the reverse proxy authenticated, from the proxyAuthHeader header.
+function getProxyAuthUser(socket: Socket): string | undefined {
+	const header = Config.values.proxyAuthHeader;
+
+	if (!Config.values.reverseProxy || !header) {
+		return undefined;
+	}
+
+	const value = socket.handshake.headers[header.toLowerCase()];
+
+	return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 function getClientSecure(socket: Socket) {
@@ -1039,6 +1052,36 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 
 		initClient();
 
+		return;
+	}
+
+	// The reverse proxy authenticated the user: sign them in without a
+	// password, reusing their session if the client sent its token. The proxy
+	// decides who the user is, whatever name the client sent.
+	const proxyUser = getProxyAuthUser(socket);
+
+	if (proxyUser !== undefined) {
+		client = manager!.findClient(proxyUser);
+
+		if (!client) {
+			log.warn(
+				`Proxy authentication for non existing user ${colors.bold(
+					proxyUser
+				)} from ${colors.bold(getClientIp(socket))}`
+			);
+			socket.emit("auth:failed");
+			return;
+		}
+
+		if ("token" in data && data.token) {
+			const providedToken = client.calculateTokenHash(data.token);
+
+			if (Object.prototype.hasOwnProperty.call(client.config.sessions, providedToken)) {
+				token = providedToken;
+			}
+		}
+
+		initClient();
 		return;
 	}
 

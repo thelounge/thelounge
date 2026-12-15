@@ -27,6 +27,13 @@ describe("Server", function () {
 				return;
 			}
 
+			if (
+				args.length > 0 &&
+				args[0].startsWith("Proxy authentication for non existing user")
+			) {
+				return;
+			}
+
 			// eslint-disable-next-line no-console
 			console.error(`Unhandled log.warn in server tests: ${args.join(" ")}`);
 		});
@@ -154,6 +161,74 @@ describe("Server", function () {
 
 					resolve();
 				});
+			}));
+	});
+
+	describe("Proxy authentication", function () {
+		let client: ReturnType<typeof io>;
+		const saved = {
+			public: Config.values.public,
+			reverseProxy: Config.values.reverseProxy,
+			proxyAuthHeader: Config.values.proxyAuthHeader,
+		};
+
+		const connect = (headers: Record<string, string>) => {
+			client = io(webURL, {
+				path: "/socket.io/",
+				reconnection: false,
+				timeout: 1000,
+				transports: ["websocket"],
+				extraHeaders: headers,
+			});
+		};
+
+		beforeEach(() => {
+			Config.values.public = false;
+			Config.values.reverseProxy = true;
+			Config.values.proxyAuthHeader = "Remote-User";
+		});
+
+		afterEach(() => {
+			client.close();
+			Object.assign(Config.values, saved);
+		});
+
+		it("should send the user from the header with auth:start", () =>
+			new Promise<void>((resolve) => {
+				connect({"Remote-User": "alice"});
+				client.on("auth:start", (_serverHash, proxyUser) => {
+					expect(proxyUser).to.equal("alice");
+					resolve();
+				});
+			}));
+
+		it("should ignore the header when reverseProxy is off", () =>
+			new Promise<void>((resolve) => {
+				Config.values.reverseProxy = false;
+				connect({"Remote-User": "alice"});
+				client.on("auth:start", (_serverHash, proxyUser) => {
+					expect(proxyUser).to.not.be.ok;
+					resolve();
+				});
+			}));
+
+		it("should ignore the header when proxyAuthHeader is unset", () =>
+			new Promise<void>((resolve) => {
+				Config.values.proxyAuthHeader = undefined;
+				connect({"Remote-User": "alice"});
+				client.on("auth:start", (_serverHash, proxyUser) => {
+					expect(proxyUser).to.not.be.ok;
+					resolve();
+				});
+			}));
+
+		it("should refuse a user that doesn't exist", () =>
+			new Promise<void>((resolve) => {
+				connect({"Remote-User": "nobody"});
+				client.on("auth:start", () => {
+					client.emit("auth:perform", {user: "nobody", password: "anything"});
+				});
+				client.on("auth:failed", () => resolve());
 			}));
 	});
 });

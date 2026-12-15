@@ -89,6 +89,7 @@ export type ConfigType = {
 	port: number;
 	bind: string | undefined;
 	reverseProxy: boolean;
+	proxyAuthHeader: string | undefined;
 	maxHistory: number;
 	https: Https;
 	theme: string;

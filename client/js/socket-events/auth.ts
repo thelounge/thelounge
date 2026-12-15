@@ -26,7 +26,7 @@ socket.on("auth:failed", async function () {
 	await showSignIn();
 });
 
-socket.on("auth:start", async function (serverHash) {
+socket.on("auth:start", async function (serverHash, proxyUser) {
 	// If we reconnected and serverHash differs, that means the server restarted
 	// And we will reload the page to grab the latest version
 	if (lastServerHash && serverHash !== lastServerHash) {
@@ -35,9 +35,19 @@ socket.on("auth:start", async function (serverHash) {
 
 	lastServerHash = serverHash;
 
-	const user = storage.get("user");
-	const token = storage.get("token");
-	const doFastAuth = user && token;
+	// The reverse proxy signed us in: use its user, dropping a session of
+	// another user this browser had
+	const storedUser = storage.get("user");
+	const switchUser = !!proxyUser && storedUser !== proxyUser;
+
+	if (switchUser) {
+		storage.set("user", proxyUser);
+		storage.remove("token");
+	}
+
+	const user = proxyUser || storedUser;
+	const token = switchUser ? null : storage.get("token");
+	const doFastAuth = user && (token || proxyUser);
 
 	// If we reconnect and no longer have a stored token, reload the page
 	if (store.state.appLoaded && !doFastAuth) {
@@ -68,7 +78,7 @@ socket.on("auth:start", async function (serverHash) {
 
 		socket.emit("auth:perform", {
 			user,
-			token,
+			token: token || "",
 			lastMessage,
 			openChannel,
 			hasConfig: store.state.serverConfiguration !== null,
