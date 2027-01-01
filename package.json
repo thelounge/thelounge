@@ -84,7 +84,7 @@
     "@textcomplete/textarea": "0.1.10",
     "@types/bcryptjs": "2.4.6",
     "@types/cheerio": "0.22.35",
-    "@types/content-disposition": "0.5.8",
+    "@types/content-disposition": "0.5.9",
     "@types/express": "4.17.21",
     "@types/ldapjs": "2.2.5",
     "@types/linkify-it": "3.0.5",
